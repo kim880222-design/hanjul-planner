@@ -79,7 +79,7 @@ private fun doneLast7Days(items: List<Item>): List<Item> {
 @Composable
 fun DashboardScreen(
     items: List<Item>, steps: List<Step>, today: LocalDate, act: Actions,
-    onStat: (StatFilter) -> Unit = {}, onProjects: () -> Unit = {}, onScanQr: () -> Unit = {},
+    onStat: (StatFilter) -> Unit = {}, onProjects: () -> Unit = {}, onScanQr: () -> Unit = {}, onSendToPc: () -> Unit = {},
 ) {
     val overdue = Agenda.overdue(items, today)
     val soon = Agenda.dueSoon(items, today)
@@ -160,8 +160,12 @@ fun DashboardScreen(
         }
         item {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 16.dp)) {
-                TermToggle("▣ QR로 가져오기", false, EventColor, onScanQr)
-                Text("회사 PC(메일 업무 대시보드 > 폰으로 보내기)의 QR을 1번부터 차례로 찍으면 일정·할 일·프로젝트가 등록됩니다.",
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TermToggle("▣ QR로 가져오기", false, EventColor, onScanQr)
+                    TermToggle("✉ PC로 보내기", false, EventColor, onSendToPc)
+                }
+                Text("가져오기: 회사 PC(메일 업무 대시보드 > 폰으로 보내기)의 QR을 1번부터 차례로 찍습니다.\n" +
+                    "보내기: 일정·할 일·프로젝트를 파일로 만들어 메일로 보냅니다. 회사 메일 주소로 보내면 대시보드가 받아서 합칩니다.",
                     style = MaterialTheme.typography.bodySmall, color = Pal.Gray5, modifier = Modifier.padding(top = 6.dp))
             }
         }

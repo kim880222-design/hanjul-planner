@@ -152,7 +152,10 @@ fun PlannerApp(vm: MainViewModel) {
                 StatListScreen(statFilter!!, items, steps, today, act, onBack = { statFilter = null })
             } else when (tab) {
                 0 -> DashboardScreen(items, steps, today, act,
-                    onStat = { statFilter = it }, onProjects = { tab = 3 }, onScanQr = { qrScan.start() })
+                    onStat = { statFilter = it }, onProjects = { tab = 3 }, onScanQr = { qrScan.start() },
+                    onSendToPc = {
+                        try { PcSend.send(context, items, steps, today) } catch (e: Exception) { say("ERR > 보내기 실패: ${e.message}") }
+                    })
                 1 -> TodayScreen(items, steps, today, act)
                 2 -> CalendarScreen(items, steps, today, act)
                 else -> ProjectsScreen(items, steps, today, act)
