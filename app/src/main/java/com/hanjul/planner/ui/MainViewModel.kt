@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.hanjul.planner.data.Item
+import com.hanjul.planner.data.QrImport
 import com.hanjul.planner.data.Repository
 import com.hanjul.planner.data.Step
 import com.hanjul.planner.domain.ItemType
@@ -36,6 +37,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun add(p: ParsedInput, type: ItemType, onAdded: (Long) -> Unit = {}) = viewModelScope.launch {
         onAdded(repo.add(p, type))
     }
+
+    fun importQr(p: QrImport.Payload, onDone: (Repository.ImportResult) -> Unit) = viewModelScope.launch { onDone(repo.importQr(p)) }
 
     fun update(item: Item) = viewModelScope.launch { repo.update(item) }
     fun delete(item: Item) = viewModelScope.launch { repo.delete(item) }
