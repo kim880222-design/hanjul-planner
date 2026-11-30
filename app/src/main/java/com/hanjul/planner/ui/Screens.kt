@@ -79,7 +79,7 @@ private fun doneLast7Days(items: List<Item>): List<Item> {
 @Composable
 fun DashboardScreen(
     items: List<Item>, steps: List<Step>, today: LocalDate, act: Actions,
-    onStat: (StatFilter) -> Unit = {}, onProjects: () -> Unit = {},
+    onStat: (StatFilter) -> Unit = {}, onProjects: () -> Unit = {}, onScanQr: () -> Unit = {},
 ) {
     val overdue = Agenda.overdue(items, today)
     val soon = Agenda.dueSoon(items, today)
@@ -156,6 +156,13 @@ fun DashboardScreen(
                     Text("  └ 다음: ${it.title}" + (it.date?.let { d -> " | ${KoreanDate.dday(d, today)}" } ?: ""), style = MaterialTheme.typography.bodySmall,
                         color = Pal.Gray5)
                 }
+            }
+        }
+        item {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 16.dp)) {
+                TermToggle("▣ QR로 가져오기", false, EventColor, onScanQr)
+                Text("회사 PC(메일 업무 대시보드 > 폰으로 보내기)의 QR을 1번부터 차례로 찍으면 일정·할 일·프로젝트가 등록됩니다.",
+                    style = MaterialTheme.typography.bodySmall, color = Pal.Gray5, modifier = Modifier.padding(top = 6.dp))
             }
         }
         item { Gap(24) }

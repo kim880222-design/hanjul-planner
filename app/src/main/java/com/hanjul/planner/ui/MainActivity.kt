@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.hanjul.planner.data.Item
+import com.hanjul.planner.data.QrImport
 import com.hanjul.planner.domain.ItemType
 import com.hanjul.planner.notify.ReminderScheduler
 import kotlinx.coroutines.launch
@@ -86,6 +87,7 @@ fun PlannerApp(vm: MainViewModel) {
     var editing by remember { mutableStateOf<Item?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    var qrPayload by remember { mutableStateOf<QrImport.Payload?>(null) }
 
     // 알림 권한 (안드로이드 13 이상)
     val context = LocalContext.current
@@ -95,6 +97,12 @@ fun PlannerApp(vm: MainViewModel) {
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
+
+    fun say(msg: String) = scope.launch {
+        snackbar.currentSnackbarData?.dismiss()
+        snackbar.showSnackbar(msg)
+    }
+    val qrScan = remember { QrScanFlow(context, onMessage = { say(it) }, onComplete = { qrPayload = it }) }
 
     val act = Actions(
         open = { if (it.type == ItemType.PROJECT) openProjectId = it.id else editing = it },
@@ -144,12 +152,23 @@ fun PlannerApp(vm: MainViewModel) {
                 StatListScreen(statFilter!!, items, steps, today, act, onBack = { statFilter = null })
             } else when (tab) {
                 0 -> DashboardScreen(items, steps, today, act,
-                    onStat = { statFilter = it }, onProjects = { tab = 3 })
+                    onStat = { statFilter = it }, onProjects = { tab = 3 }, onScanQr = { qrScan.start() })
                 1 -> TodayScreen(items, steps, today, act)
                 2 -> CalendarScreen(items, steps, today, act)
                 else -> ProjectsScreen(items, steps, today, act)
             }
         }
+    }
+
+    qrPayload?.let { p ->
+        QrImportDialog(
+            payload = p,
+            onConfirm = {
+                qrPayload = null
+                vm.importQr(p) { r -> say("OK > ${r.added}개 가져옴" + if (r.skipped > 0) " (이미 있던 ${r.skipped}개 건너뜀)" else "") }
+            },
+            onDismiss = { qrPayload = null },
+        )
     }
 
     editing?.let { item ->
