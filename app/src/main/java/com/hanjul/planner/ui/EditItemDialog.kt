@@ -55,6 +55,7 @@ fun EditItemDialog(
 ) {
     var title by remember { mutableStateOf(item.title) }
     var note by remember { mutableStateOf(item.note) }
+    var location by remember { mutableStateOf(item.location) }
     var type by remember { mutableStateOf(item.type) }
     var date by remember { mutableStateOf(item.date) }
     var time by remember { mutableStateOf(item.time) }
@@ -139,6 +140,9 @@ fun EditItemDialog(
                     )
                 }
 
+                if (type == ItemType.EVENT) {
+                    OutlinedTextField(location, { location = it }, label = { Text("장소") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                }
                 OutlinedTextField(note, { note = it }, label = { Text("메모") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
             }
         },
@@ -147,6 +151,7 @@ fun EditItemDialog(
                 onSave(
                     item.copy(
                         title = title.ifBlank { item.title }, note = note, type = type, date = date,
+                        location = if (type == ItemType.EVENT) location.trim() else "",
                         time = time, endTime = if (time == null) null else endTime,
                         repeat = if (date == null) Repeat.NONE else repeat,
                         repeatDays = if (repeat == Repeat.WEEKLY) repeatDays else 0,

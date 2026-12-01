@@ -11,6 +11,8 @@ import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.TypeConverters
 import androidx.room.Update
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -51,7 +53,7 @@ interface PlannerDao {
     }
 }
 
-@Database(entities = [Item::class, Step::class], version = 1, exportSchema = false)
+@Database(entities = [Item::class, Step::class], version = 2, exportSchema = false)
 @TypeConverters(Converters::class)
 abstract class PlannerDatabase : RoomDatabase() {
     abstract fun dao(): PlannerDao
@@ -62,7 +64,18 @@ abstract class PlannerDatabase : RoomDatabase() {
         fun get(context: Context): PlannerDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext, PlannerDatabase::class.java, "planner.db",
-            ).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2).build().also { instance = it }
+        }
+
+        /** 2: QR로 가져온 항목의 대시보드 고유 번호(extId), 일정 장소(location) 칸 추가 */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE items ADD COLUMN extId TEXT")
+                db.execSQL("ALTER TABLE steps ADD COLUMN extId TEXT")
+                db.execSQL("ALTER TABLE items ADD COLUMN location TEXT NOT NULL DEFAULT ''")
+                // 예전 QR 가져오기는 장소를 메모에 "장소: ..."로 넣었음 → 장소 칸으로 옮김
+                db.execSQL("UPDATE items SET location = substr(note, 5), note = '' WHERE type = 'EVENT' AND note LIKE '장소: %' AND instr(note, char(10)) = 0")
+            }
         }
     }
 }

@@ -107,6 +107,7 @@ object ReminderScheduler {
                             val text = buildString {
                                 append(KoreanDate.date(day, today))
                                 item.time?.let { append(" ").append(KoreanDate.time(it)) }
+                                if (item.location.isNotBlank()) append(" · ").append(item.location)
                             }
                             out += Alarm(base + i, at, "📅 ${item.title}", text)
                         }

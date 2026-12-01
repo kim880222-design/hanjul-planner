@@ -66,7 +66,7 @@ fun QrImportDialog(payload: QrImport.Payload, onConfirm: () -> Unit, onDismiss: 
                 val names = payload.events.map { "◷ ${it.title}" } + payload.tasks.map { "✓ ${it.title}" } + payload.projects.map { "▤ ${it.title}" }
                 Text(names.take(8).joinToString("\n") + if (names.size > 8) "\n외 ${names.size - 8}개" else "",
                     style = MaterialTheme.typography.bodySmall, color = Pal.Gray5)
-                Text("이미 있는 항목(같은 제목·날짜)은 건너뜁니다.", style = MaterialTheme.typography.bodySmall, color = Pal.Gray5)
+                Text("이미 있는 항목은 새로 만들지 않고, 회사 PC에서 바뀐 내용이 있으면 고칩니다.", style = MaterialTheme.typography.bodySmall, color = Pal.Gray5)
             }
         },
         confirmButton = { TextButton(onClick = onConfirm, enabled = !payload.isEmpty) { Text("가져오기") } },

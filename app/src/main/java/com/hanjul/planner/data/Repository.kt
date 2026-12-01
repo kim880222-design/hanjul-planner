@@ -88,41 +88,22 @@ class Repository(private val context: Context) {
     }
 
     // ---- 폐쇄망 PC(메일 업무 대시보드)에서 QR로 가져오기 ----
-    data class ImportResult(val added: Int, val skipped: Int)
+    data class ImportResult(val added: Int, val changed: Int, val skipped: Int)
 
-    /** 이미 있는 것(같은 제목·날짜·시각)은 건너뛴다. 같은 QR을 다시 찍어도 두 번 들어가지 않는다. */
+    /** 같은 고유 번호(또는 같은 제목·날짜)인 항목은 새로 만들지 않고 고친다. 규칙은 QrMerge 참고. */
     suspend fun importQr(p: QrImport.Payload): ImportResult {
-        val items = dao.allItems()
-        var added = 0
-        var skipped = 0
-        for (e in p.events) {
-            if (items.any { it.type == ItemType.EVENT && it.title == e.title && it.date == e.date && it.time == e.time }) { skipped++; continue }
-            dao.insert(Item(type = ItemType.EVENT, title = e.title, note = if (e.location.isNotEmpty()) "장소: ${e.location}" else "",
-                date = e.date, time = e.time, endTime = e.endTime, remindBefore = if (e.time != null) 30 else 0))
-            added++
-        }
-        for (t in p.tasks) {
-            if (items.any { it.type == ItemType.TASK && it.title == t.title && it.date == t.date }) { skipped++; continue }
-            dao.insert(Item(type = ItemType.TASK, title = t.title, date = t.date, time = t.time, remindBefore = 0))
-            added++
-        }
-        for (pr in p.projects) {
-            val existing = items.firstOrNull { it.type == ItemType.PROJECT && it.title == pr.title && !it.done }
-            val pid = existing?.id ?: dao.insert(Item(type = ItemType.PROJECT, title = pr.title, date = pr.date, remindBefore = 0)).also { added++ }
-            val have = dao.stepsOf(pid)
-            var pos = (have.maxOfOrNull { it.position } ?: -1) + 1
-            for (s in pr.steps) {
-                val same = have.firstOrNull { it.title == s.title }
-                when {
-                    same == null -> { dao.insertStep(Step(projectId = pid, title = s.title, position = pos++, done = s.done, date = s.date)); added++ }
-                    s.done && !same.done -> dao.updateStep(same.copy(done = true))
-                    else -> skipped++
-                }
-            }
+        val plan = QrMerge.plan(dao.allItems(), dao.allSteps(), p)
+        plan.updates.forEach { dao.update(it) }
+        plan.inserts.forEach { dao.insert(it) }
+        for (pp in plan.projects) {
+            pp.update?.let { dao.update(it) }
+            val pid = pp.existing?.id ?: dao.insert(pp.insert!!)
+            pp.steps.updates.forEach { dao.updateStep(it) }
+            pp.steps.inserts.forEach { dao.insertStep(it.copy(projectId = pid)) }
             refreshProjectDone(pid)
         }
         changed()
-        return ImportResult(added, skipped)
+        return ImportResult(plan.added, plan.changed, plan.skipped)
     }
 
     /** 모든 단계가 끝나면 프로젝트도 완료로 */
