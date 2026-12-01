@@ -48,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import com.hanjul.planner.data.Entry
 import com.hanjul.planner.data.Item
 import com.hanjul.planner.data.QrImport
 import com.hanjul.planner.domain.ItemType
@@ -85,6 +86,7 @@ fun PlannerApp(vm: MainViewModel) {
     var openProjectId by rememberSaveable { mutableStateOf<Long?>(null) }
     var statFilter by rememberSaveable { mutableStateOf<StatFilter?>(null) }
     var editing by remember { mutableStateOf<Item?>(null) }
+    var viewing by remember { mutableStateOf<Entry?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var qrPayload by remember { mutableStateOf<QrImport.Payload?>(null) }
@@ -153,6 +155,7 @@ fun PlannerApp(vm: MainViewModel) {
             } else when (tab) {
                 0 -> DashboardScreen(items, steps, today, act,
                     onStat = { statFilter = it }, onProjects = { tab = 3 }, onScanQr = { qrScan.start() },
+                    onViewEvent = { viewing = it },
                     onSendToPc = {
                         try { PcSend.send(context, items, steps, today) } catch (e: Exception) { say("ERR > 보내기 실패: ${e.message}") }
                     })
@@ -171,6 +174,17 @@ fun PlannerApp(vm: MainViewModel) {
                 vm.importQr(p) { r -> say("OK > 새로 ${r.added}개" + (if (r.changed > 0) " · 고침 ${r.changed}개" else "") + (if (r.skipped > 0) " · 그대로 ${r.skipped}개" else "")) }
             },
             onDismiss = { qrPayload = null },
+        )
+    }
+
+    viewing?.let { e ->
+        // 보는 동안 지워졌거나 바뀌었으면 최신 내용으로
+        val cur = items.firstOrNull { it.id == e.item.id }
+        if (cur == null) viewing = null
+        else EventInfoDialog(
+            item = cur, date = e.date, today = today,
+            onEdit = { viewing = null; editing = cur },
+            onDismiss = { viewing = null },
         )
     }
 

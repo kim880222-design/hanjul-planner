@@ -82,6 +82,7 @@ private fun doneLast7Days(items: List<Item>): List<Item> {
 fun DashboardScreen(
     items: List<Item>, steps: List<Step>, today: LocalDate, act: Actions,
     onStat: (StatFilter) -> Unit = {}, onProjects: () -> Unit = {}, onScanQr: () -> Unit = {}, onSendToPc: () -> Unit = {},
+    onViewEvent: (Entry) -> Unit = { act.open(it.item) },
 ) {
     val overdue = Agenda.overdue(items, today)
     val soon = Agenda.dueSoon(items, today)
@@ -139,7 +140,7 @@ fun DashboardScreen(
         item { SectionTitle("이번 주 일정", EventColor) }
         if (weekList.isEmpty()) item { EmptyHint("이번 주 남은 일정이 없어요.") }
         items(weekList.take(WEEK_PREVIEW), key = { "wk${it.date!!.toEpochDay()}_${it.item.id}" }) { e ->
-            WeekEventLine(e, today) { act.open(e.item) }
+            WeekEventLine(e, today) { onViewEvent(e) }
         }
         if (weekList.size > WEEK_PREVIEW) item {
             Text("  + ${weekList.size - WEEK_PREVIEW}건 더 보기 ▶", style = MaterialTheme.typography.bodySmall, color = EventColor,
