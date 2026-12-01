@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
@@ -28,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hanjul.planner.data.Agenda
@@ -88,7 +90,8 @@ fun DashboardScreen(
     val todaySteps = Agenda.stepsDueOn(items, steps, today)
     val todayEvents = Agenda.eventsOn(items, today)
     val todayDue = Agenda.dueOn(items, today)
-    val weekEvents = weekEventsOf(items, today).size
+    val weekList = weekEventsOf(items, today)
+    val weekEvents = weekList.size
     val projects = items.filter { it.type == ItemType.PROJECT && !it.done }
     val doneThisWeek = doneLast7Days(items).size
 
@@ -133,6 +136,15 @@ fun DashboardScreen(
                 StepRow(e, today, { act.openProject(e.project.id) }, { act.toggleStep(e.step) })
             }
         }
+        item { SectionTitle("이번 주 일정", EventColor) }
+        if (weekList.isEmpty()) item { EmptyHint("이번 주 남은 일정이 없어요.") }
+        items(weekList.take(WEEK_PREVIEW), key = { "wk${it.date!!.toEpochDay()}_${it.item.id}" }) { e ->
+            WeekEventLine(e, today) { act.open(e.item) }
+        }
+        if (weekList.size > WEEK_PREVIEW) item {
+            Text("  + ${weekList.size - WEEK_PREVIEW}건 더 보기 ▶", style = MaterialTheme.typography.bodySmall, color = EventColor,
+                modifier = Modifier.fillMaxWidth().clickable { onStat(StatFilter.WEEK) }.padding(horizontal = 16.dp, vertical = 6.dp))
+        }
         item { SectionTitle("프로젝트 진행", ProjectColor) }
         if (projects.isEmpty()) item { EmptyHint("진행 중인 프로젝트가 없어요. \"이사 준비: 짐 싸기, 업체 예약\"처럼 입력해 보세요.") }
         items(projects, key = { "p${it.id}" }) { p ->
@@ -170,6 +182,33 @@ fun DashboardScreen(
             }
         }
         item { Gap(24) }
+    }
+}
+
+/** 현황에 미리 보여 줄 이번 주 일정 줄 수 (넘으면 "더 보기") */
+private const val WEEK_PREVIEW = 7
+
+/** 이번 주 일정 한 줄: 12.02(수) 오후 2시  제목 */
+@Composable
+private fun WeekEventLine(e: Entry, today: LocalDate, onClick: () -> Unit) {
+    val d = e.date!!
+    val isToday = d == today
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "%02d.%02d(%s)".format(d.monthValue, d.dayOfMonth, KoreanDate.dayShort(d.dayOfWeek)),
+            style = MaterialTheme.typography.bodyMedium, color = if (isToday) Pal.Amber else Pal.Gray5,
+            fontWeight = if (isToday) FontWeight.Bold else null,
+        )
+        Text(
+            e.item.time?.let { KoreanDate.time(it) } ?: "하루 종일",
+            style = MaterialTheme.typography.bodyMedium, color = EventColor,
+            modifier = Modifier.padding(start = 8.dp).width(80.dp), maxLines = 1,
+        )
+        Text(e.item.title, style = MaterialTheme.typography.bodyMedium, color = Pal.Text,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     }
 }
 
