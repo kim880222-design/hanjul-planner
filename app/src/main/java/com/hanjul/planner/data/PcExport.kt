@@ -12,6 +12,7 @@ import java.time.format.DateTimeFormatter
  * 폐쇄망 PC의 메일 업무 대시보드로 보낼 파일(JSON)을 만든다. (QR 가져오기의 반대 방향)
  * 대시보드에는 반복 기능이 없어서, 반복 일정은 날짜별로 하나씩 펼쳐서 넣는다.
  * 같은 항목은 늘 같은 id("hj-...")를 가지므로, 여러 번 보내도 대시보드에서 중복되지 않고 갱신된다.
+ * 대시보드에서 QR로 가져온 항목(extId 있음)은 대시보드의 원래 id로 보내, 대시보드의 그 항목이 고쳐지게 한다.
  */
 object PcExport {
     const val FORMAT = "hanjul-planner-export"
@@ -38,7 +39,7 @@ object PcExport {
                     Recurrence.nextOnOrAfter(it.date, it.repeat, it.repeatDays, today) ?: it.date
                 else it.date
                 todos += obj(
-                    "id" to str("hj-${it.id}"),
+                    "id" to str(it.extId ?: "hj-${it.id}"),
                     "title" to str(it.title),
                     "due" to dt(due, it.time),
                     "done" to it.done.toString(),
@@ -50,13 +51,13 @@ object PcExport {
                 val dates = if (it.repeat == Repeat.NONE) listOf(d)
                 else Recurrence.occurrencesBetween(d, it.repeat, it.repeatDays, from, to)
                 for (day in dates) {
-                    val id = if (it.repeat == Repeat.NONE) "hj-${it.id}" else "hj-${it.id}-${day.format(DAY)}"
+                    val id = if (it.repeat == Repeat.NONE) it.extId ?: "hj-${it.id}" else "hj-${it.id}-${day.format(DAY)}"
                     events += obj(
                         "id" to str(id),
                         "title" to str(it.title),
                         "start" to dt(day, it.time),
                         "end" to (if (it.endTime != null) dt(day, it.endTime) else "null"),
-                        "location" to str(""),
+                        "location" to str(it.location),
                         "done" to (it.repeat == Repeat.NONE && it.done).toString(),
                         "memo" to str(memo(it)),
                     )
@@ -65,14 +66,14 @@ object PcExport {
             ItemType.PROJECT -> {
                 val ps = steps.filter { s -> s.projectId == it.id }.sortedBy { s -> s.position }
                 projects += obj(
-                    "id" to str("hj-${it.id}"),
+                    "id" to str(it.extId ?: "hj-${it.id}"),
                     "name" to str(it.title),
                     "status" to str(if (it.done) "done" else "active"),
                     "due" to dt(it.date, null),
                     "memo" to str(memo(it)),
                     "steps" to ps.joinToString(",", "[", "]") { s ->
                         obj(
-                            "id" to str("hj-s${s.id}"),
+                            "id" to str(s.extId ?: "hj-s${s.id}"),
                             "title" to str(s.title),
                             "due" to dt(s.date, null),
                             "done" to s.done.toString(),

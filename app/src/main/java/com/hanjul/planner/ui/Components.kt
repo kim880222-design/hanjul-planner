@@ -245,6 +245,7 @@ fun ItemRow(
                 if (showDate && d != null) add(KoreanDate.date(d, today))
                 if (item.type == ItemType.EVENT) {
                     item.endTime?.let { add("~ " + KoreanDate.time(it)) }
+                    if (item.location.isNotBlank()) add("@ " + item.location)
                 } else item.time?.let { add(KoreanDate.time(it)) }
                 if (item.repeat != Repeat.NONE) add("↻ " + Recurrence.describe(item.repeat, item.repeatDays, item.date))
                 if (item.type == ItemType.PROJECT) {

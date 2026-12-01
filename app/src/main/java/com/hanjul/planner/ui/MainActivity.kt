@@ -168,7 +168,7 @@ fun PlannerApp(vm: MainViewModel) {
             payload = p,
             onConfirm = {
                 qrPayload = null
-                vm.importQr(p) { r -> say("OK > ${r.added}개 가져옴" + if (r.skipped > 0) " (이미 있던 ${r.skipped}개 건너뜀)" else "") }
+                vm.importQr(p) { r -> say("OK > 새로 ${r.added}개" + (if (r.changed > 0) " · 고침 ${r.changed}개" else "") + (if (r.skipped > 0) " · 그대로 ${r.skipped}개" else "")) }
             },
             onDismiss = { qrPayload = null },
         )

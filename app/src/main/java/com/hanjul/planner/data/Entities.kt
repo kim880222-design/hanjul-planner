@@ -22,6 +22,8 @@ data class Item(
     val type: ItemType,
     val title: String,
     val note: String = "",
+    /** 일정 장소 (없으면 빈칸) */
+    val location: String = "",
     val date: LocalDate? = null,
     val time: LocalTime? = null,
     val endTime: LocalTime? = null,
@@ -32,6 +34,8 @@ data class Item(
     val done: Boolean = false,
     val doneAt: Long? = null,
     val createdAt: Long = System.currentTimeMillis(),
+    /** 회사 PC(메일 업무 대시보드)에서 QR로 가져온 항목의 고유 번호. 다시 가져올 때 이 번호로 찾아 고친다. */
+    val extId: String? = null,
 )
 
 @Entity(
@@ -51,6 +55,8 @@ data class Step(
     val position: Int,
     val done: Boolean = false,
     val date: LocalDate? = null,
+    /** 대시보드 단계의 고유 번호 (QR로 가져온 경우) */
+    val extId: String? = null,
 )
 
 class Converters {
