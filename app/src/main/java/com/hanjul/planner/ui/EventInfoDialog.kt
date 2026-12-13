@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.hanjul.planner.data.Agenda
 import com.hanjul.planner.data.Item
 import com.hanjul.planner.domain.DayMask
 import com.hanjul.planner.domain.KoreanDate
@@ -46,7 +47,13 @@ fun EventInfoDialog(
         title = { Text(item.title, color = EventColor, fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                day?.let { InfoLine("날짜", KoreanDate.date(it, today)) }
+                val span = Agenda.spanDays(item)
+                if (span > 0 && item.date != null) {
+                    val k = date?.let { Agenda.dayIndex(item, it) }
+                    val first = if (date != null && k != null) date.minusDays(k - 1L) else item.date
+                    InfoLine("기간", KoreanDate.range(first, first.plusDays(span), today) + " (${span + 1}일)")
+                    if (k != null) InfoLine("이날", "${k}일째")
+                } else day?.let { InfoLine("날짜", KoreanDate.date(it, today)) }
                 InfoLine("시간", time)
                 if (item.location.isNotBlank()) InfoLine("장소", item.location)
                 repeat?.let { InfoLine("반복", it) }

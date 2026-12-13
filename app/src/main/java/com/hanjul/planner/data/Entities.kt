@@ -13,7 +13,7 @@ import java.time.LocalTime
 /**
  * 할 일 / 일정 / 프로젝트를 한 표에 저장한다.
  * - 할 일: date = 마감일(없을 수 있음), time = 마감 시각(선택)
- * - 일정: date = 날짜, time = 시작 시각(없으면 하루 종일), endTime = 끝 시각
+ * - 일정: date = 날짜(여러 날이면 첫날), endDate = 여러 날 일정의 마지막 날(하루짜리면 null), time = 시작 시각(없으면 하루 종일), endTime = 끝 시각
  * - 프로젝트: date = 목표 마감일(선택). 단계는 Step 표에.
  */
 @Entity(tableName = "items")
@@ -36,6 +36,8 @@ data class Item(
     val createdAt: Long = System.currentTimeMillis(),
     /** 회사 PC(메일 업무 대시보드)에서 QR로 가져온 항목의 고유 번호. 다시 가져올 때 이 번호로 찾아 고친다. */
     val extId: String? = null,
+    /** 여러 날 일정의 마지막 날 (포함). 하루짜리 일정이나 할 일·프로젝트는 null */
+    val endDate: LocalDate? = null,
 )
 
 @Entity(

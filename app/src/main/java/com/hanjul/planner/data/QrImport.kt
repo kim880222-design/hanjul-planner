@@ -20,7 +20,7 @@ object QrImport {
 
     data class Part(val batch: String, val index: Int, val total: Int, val body: String)
 
-    data class Event(val title: String, val date: LocalDate, val time: LocalTime?, val endTime: LocalTime?, val location: String, val id: String? = null)
+    data class Event(val title: String, val date: LocalDate, val time: LocalTime?, val endTime: LocalTime?, val location: String, val id: String? = null, val endDate: LocalDate? = null)
     data class Task(val title: String, val date: LocalDate?, val time: LocalTime?, val id: String? = null)
     data class ProjectStep(val title: String, val date: LocalDate?, val done: Boolean, val id: String? = null)
     data class Project(val title: String, val date: LocalDate?, val steps: List<ProjectStep>, val id: String? = null)
@@ -79,9 +79,11 @@ object QrImport {
             when (f[0]) {
                 "E" -> {
                     val (d, t) = dateTime(at(1)) ?: continue
-                    val end = dateTime(at(2))?.second
+                    val end = dateTime(at(2))
                     val title = at(3).takeIf { it.isNotEmpty() } ?: continue
-                    events += Event(title, d, t, end, at(4), id(5))
+                    // 끝이 다른 날이면 여러 날 일정
+                    val endDate = end?.first?.takeIf { it.isAfter(d) && it.isBefore(d.plusDays(367)) }
+                    events += Event(title, d, t, end?.second, at(4), id(5), endDate)
                 }
                 "T" -> {
                     val dt = dateTime(at(1))

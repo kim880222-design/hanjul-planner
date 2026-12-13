@@ -208,7 +208,8 @@ private fun WeekEventLine(e: Entry, today: LocalDate, onClick: () -> Unit) {
             style = MaterialTheme.typography.bodyMedium, color = EventColor,
             modifier = Modifier.padding(start = 8.dp).width(80.dp), maxLines = 1,
         )
-        Text(e.item.title, style = MaterialTheme.typography.bodyMedium, color = Pal.Text,
+        val nth = Agenda.dayIndex(e.item, d)?.let { " (${it}/${Agenda.spanDays(e.item) + 1}일째)" } ?: ""
+        Text(e.item.title + nth, style = MaterialTheme.typography.bodyMedium, color = Pal.Text,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     }
 }

@@ -191,7 +191,10 @@ fun QuickAddBar(today: LocalDate, onAdd: (ParsedInput, ItemType) -> Unit) {
 private fun previewText(p: ParsedInput, type: ItemType, today: LocalDate): String {
     val parts = ArrayList<String>()
     parts += "\"${p.title}\""
-    p.date?.let { parts += (if (type == ItemType.EVENT) "" else "마감 ") + KoreanDate.date(it, today) }
+    val end = p.endDate
+    if (type == ItemType.EVENT && p.date != null && end != null) {
+        parts += KoreanDate.range(p.date, end, today) + " (${java.time.temporal.ChronoUnit.DAYS.between(p.date, end) + 1}일)"
+    } else p.date?.let { parts += (if (type == ItemType.EVENT) "" else "마감 ") + KoreanDate.date(it, today) }
     p.time?.let { t -> parts += KoreanDate.time(t) + (p.endTime?.let { " ~ " + KoreanDate.time(it) } ?: "") }
     if (p.repeat != Repeat.NONE) parts += "↻ " + Recurrence.describe(p.repeat, p.repeatDays, p.date)
     if (type == ItemType.PROJECT && p.steps.isNotEmpty()) {
@@ -242,7 +245,13 @@ fun ItemRow(
             )
             val sub = buildList {
                 val d = occurrence ?: item.date
-                if (showDate && d != null) add(KoreanDate.date(d, today))
+                val span = if (item.type == ItemType.EVENT) Agenda.spanDays(item) else 0L
+                if (span > 0 && item.date != null) {
+                    // 여러 날 일정: "1/4~1/6 · 2/3일째"
+                    val k = occurrence?.let { Agenda.dayIndex(item, it) }
+                    val first = if (occurrence != null && k != null) occurrence.minusDays(k - 1L) else item.date
+                    add(KoreanDate.rangeShort(first, first.plusDays(span)) + (k?.let { " · $it/${span + 1}일째" } ?: ""))
+                } else if (showDate && d != null) add(KoreanDate.date(d, today))
                 if (item.type == ItemType.EVENT) {
                     item.endTime?.let { add("~ " + KoreanDate.time(it)) }
                     if (item.location.isNotBlank()) add("@ " + item.location)

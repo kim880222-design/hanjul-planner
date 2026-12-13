@@ -22,6 +22,7 @@ class Repository(private val context: Context) {
             type = type,
             title = p.title,
             date = p.date,
+            endDate = if (type == ItemType.EVENT) p.endDate else null,
             time = p.time,
             endTime = p.endTime,
             repeat = p.repeat,
