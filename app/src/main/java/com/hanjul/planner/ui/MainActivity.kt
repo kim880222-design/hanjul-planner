@@ -50,6 +50,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.hanjul.planner.data.Entry
 import com.hanjul.planner.data.Item
+import com.hanjul.planner.data.PcExport
 import com.hanjul.planner.data.QrImport
 import com.hanjul.planner.domain.ItemType
 import com.hanjul.planner.notify.ReminderScheduler
@@ -90,9 +91,12 @@ fun PlannerApp(vm: MainViewModel) {
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var qrPayload by remember { mutableStateOf<QrImport.Payload?>(null) }
+    var pcSendParts by remember { mutableStateOf<List<PcExport.Part>?>(null) }
+    var pcSent by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
     // 알림 권한 (안드로이드 13 이상)
     val context = LocalContext.current
+    val pcStore = remember { PcSentStore(context.applicationContext) }
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -157,7 +161,8 @@ fun PlannerApp(vm: MainViewModel) {
                     onStat = { statFilter = it }, onProjects = { tab = 3 }, onScanQr = { qrScan.start() },
                     onViewEvent = { viewing = it },
                     onSendToPc = {
-                        try { PcSend.send(context, items, steps, today) } catch (e: Exception) { say("ERR > 보내기 실패: ${e.message}") }
+                        try { pcSendParts = PcExport.parts(items, steps, today); pcSent = pcStore.load() }
+                        catch (e: Exception) { say("ERR > 보내기 실패: ${e.message}") }
                     })
                 1 -> TodayScreen(items, steps, today, act)
                 2 -> CalendarScreen(items, steps, today, act)
@@ -174,6 +179,23 @@ fun PlannerApp(vm: MainViewModel) {
                 vm.importQr(p) { r -> say("OK > 새로 ${r.added}개" + (if (r.changed > 0) " · 고침 ${r.changed}개" else "") + (if (r.skipped > 0) " · 그대로 ${r.skipped}개" else "")) }
             },
             onDismiss = { qrPayload = null },
+        )
+    }
+
+    pcSendParts?.let { parts ->
+        PcSendDialog(
+            parts = parts,
+            sent = pcSent,
+            lastAt = pcStore.lastAt,
+            onSend = { chosen ->
+                pcSendParts = null
+                try {
+                    PcSend.send(context, chosen, today)
+                    pcStore.save(PcExport.recordAfterSend(parts, chosen, pcSent))
+                } catch (e: Exception) { say("ERR > 보내기 실패: ${e.message}") }
+            },
+            onForget = { pcStore.clear(); pcSent = emptyMap() },
+            onDismiss = { pcSendParts = null },
         )
     }
 
