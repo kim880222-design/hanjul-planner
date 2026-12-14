@@ -52,4 +52,39 @@ class PcExportTest {
     @Test fun escapesControlChars() {
         assertEquals("\"a\\nb\\\\c\\u0001\"", PcExport.str("a\nb\\c\u0001"))
     }
+
+    @Test fun sentStatusAndRecord() {
+        val ev = Item(id = 1, type = ItemType.EVENT, title = "회의", date = LocalDate.of(2026, 12, 3))
+        val td = Item(id = 2, type = ItemType.TASK, title = "보고서")
+        val first = PcExport.parts(listOf(ev, td), emptyList(), today)
+        assertEquals(listOf("e:hj-1", "t:hj-2"), first.map { it.key }.sorted())
+        assertTrue(first.all { PcExport.status(it, emptyMap()) == PcExport.Status.NEW })
+
+        // 처음엔 일정만 보냄
+        val rec = PcExport.recordAfterSend(first, first.filter { it.kind == PcExport.Kind.EVENT }, emptyMap())
+        assertEquals(setOf("e:hj-1"), rec.keys)
+
+        // 할 일 제목이 바뀌지 않았으니 일정은 "보냄", 할 일은 "새로"
+        val second = PcExport.parts(listOf(ev, td), emptyList(), today)
+        assertEquals(PcExport.Status.SENT, PcExport.status(second.first { it.key == "e:hj-1" }, rec))
+        assertEquals(PcExport.Status.NEW, PcExport.status(second.first { it.key == "t:hj-2" }, rec))
+
+        // 일정을 완료하면 "바뀜"
+        val third = PcExport.parts(listOf(ev.copy(done = true)), emptyList(), today)
+        assertEquals(PcExport.Status.CHANGED, PcExport.status(third.single(), rec))
+
+        // 앱에서 지운 항목의 기록은 정리
+        assertTrue(PcExport.recordAfterSend(PcExport.parts(listOf(td), emptyList(), today), emptyList(), rec).isEmpty())
+    }
+
+    @Test fun assembleOnlyChosenParts() {
+        val parts = PcExport.parts(listOf(
+            Item(id = 1, type = ItemType.EVENT, title = "회의", date = LocalDate.of(2026, 12, 3)),
+            Item(id = 2, type = ItemType.TASK, title = "보고서"),
+        ), emptyList(), today)
+        val j = PcExport.assemble(parts.filter { it.kind == PcExport.Kind.TODO }, now)
+        assertTrue(j.contains("\"events\":[\n\n]"))
+        assertTrue(j.contains("\"id\":\"hj-2\""))
+        assertFalse(j.contains("hj-1"))
+    }
 }
