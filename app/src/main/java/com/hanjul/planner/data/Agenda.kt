@@ -37,10 +37,36 @@ object Agenda {
         }
     }
 
-    /** 특정 날짜의 일정 (반복 포함) */
+    /** 여러 날 일정이면 마지막 날 - 첫날 (일). 하루짜리는 0 */
+    fun spanDays(item: Item): Long {
+        val s = item.date ?: return 0
+        val e = item.endDate ?: return 0
+        return ChronoUnit.DAYS.between(s, e).coerceIn(0, 366)
+    }
+
+    /** 일정이 그 날에 걸쳐 있는지 (반복·여러 날 포함) */
+    fun eventCovers(item: Item, date: LocalDate): Boolean {
+        val s = item.date ?: return false
+        for (k in 0..spanDays(item)) {
+            if (Recurrence.occursOn(s, item.repeat, item.repeatDays, date.minusDays(k))) return true
+        }
+        return false
+    }
+
+    /** 여러 날 일정에서 그 날이 몇째 날인지 (1부터). 하루짜리면 null */
+    fun dayIndex(item: Item, date: LocalDate): Int? {
+        val s = item.date ?: return null
+        val span = spanDays(item)
+        if (span == 0L) return null
+        for (k in 0..span) {
+            if (Recurrence.occursOn(s, item.repeat, item.repeatDays, date.minusDays(k))) return k.toInt() + 1
+        }
+        return null
+    }
+
+    /** 특정 날짜의 일정 (반복·여러 날 포함) */
     fun eventsOn(items: List<Item>, date: LocalDate): List<Entry> =
-        items.filter { it.type == ItemType.EVENT && it.date != null &&
-            Recurrence.occursOn(it.date, it.repeat, it.repeatDays, date) }
+        items.filter { it.type == ItemType.EVENT && eventCovers(it, date) }
             .sortedWith(compareBy(nullsFirst()) { it.time })
             .map { Entry(it, date) }
 
@@ -75,8 +101,13 @@ object Agenda {
         for (it in items) {
             val d = it.date ?: continue
             if (it.type == ItemType.EVENT) {
-                Recurrence.occurrencesBetween(d, it.repeat, it.repeatDays, from, to).forEach { day ->
-                    val cur = map[day] ?: (false to false); map[day] = true to cur.second
+                val span = spanDays(it)
+                Recurrence.occurrencesBetween(d, it.repeat, it.repeatDays, from.minusDays(span), to).forEach { first ->
+                    for (k in 0..span) {
+                        val day = first.plusDays(k)
+                        if (day.isBefore(from) || day.isAfter(to)) continue
+                        val cur = map[day] ?: (false to false); map[day] = true to cur.second
+                    }
                 }
             } else if (!it.done) {
                 val days = if (it.repeat == Repeat.NONE) listOf(d).filter { !it.isBefore(from) && !it.isAfter(to) }

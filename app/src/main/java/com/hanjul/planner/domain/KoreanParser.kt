@@ -10,6 +10,8 @@ data class ParsedInput(
     val type: ItemType,
     val title: String,
     val date: LocalDate? = null,
+    /** 여러 날 일정의 마지막 날 (하루짜리면 null). "1월4일~6일" -> date 1/4, endDate 1/6 */
+    val endDate: LocalDate? = null,
     val time: LocalTime? = null,
     val endTime: LocalTime? = null,
     val repeat: Repeat = Repeat.NONE,
@@ -153,8 +155,19 @@ object KoreanParser {
             }
         }
 
-        // 4) 날짜
+        // 4) 날짜 (기간 먼저: "1월4일~6일", "4일부터 6일까지", "이번주 월~수" ...)
+        var endDate: LocalDate? = null
+        if (date == null && repeat == Repeat.NONE) {
+            takeDateRange(w, today)?.let { (s, e) -> date = s; endDate = e }
+        }
         if (date == null) date = takeDate(w, today) { deadline = true }
+        // "1월4일부터 3일간", "1월4일 2박3일"
+        if (date != null && endDate == null && repeat == Repeat.NONE) {
+            w.take(Regex("(?:부터)?\\s*(\\d{1,2})\\s*일\\s*(?:간|동안)|(\\d{1,2})\\s*박\\s*(\\d{1,2})\\s*일"))?.let {
+                val n = (it.groupValues[1].ifEmpty { it.groupValues[3] }).toInt()
+                if (n in 2..MAX_SPAN) endDate = date!!.plusDays(n - 1L)
+            }
+        }
 
         // 반복인데 날짜가 없으면 오늘 이후 첫 날짜
         if (repeat != Repeat.NONE) {
@@ -174,6 +187,7 @@ object KoreanParser {
 
         val type = when {
             steps.isNotEmpty() || forceProject -> ItemType.PROJECT
+            endDate != null -> ItemType.EVENT
             deadline -> ItemType.TASK
             time != null -> ItemType.EVENT
             eventWords.any { title.contains(it) } && date != null -> ItemType.EVENT
@@ -198,13 +212,14 @@ object KoreanParser {
             type = type,
             title = title,
             date = date,
+            endDate = endDate,
             time = time,
             endTime = endTime,
             repeat = repeat,
             repeatDays = repeatDays,
             steps = steps,
             stepDates = stepDates,
-            isDeadline = deadline,
+            isDeadline = deadline && endDate == null,
         )
     }
 
@@ -258,6 +273,89 @@ object KoreanParser {
         }
         if (h > 23) return null
         return LocalTime.of(h, min)
+    }
+
+    /** 기간 일정 최대 길이(일) */
+    const val MAX_SPAN = 366
+
+    private const val RANGE_SEP = "\\s*(?:~|〜|∼|-|–|—|부터|에서)\\s*"
+    private const val RANGE_END = "\\s*(?:까지(?:는)?|동안|사이)?"
+
+    /**
+     * 여러 날 일정의 기간. 찾으면 (첫날, 마지막 날).
+     *  - 1월4일~6일, 1월4-6일, 1월 4일에서 6일, 1월4일부터 1월6일까지, 12월30일~1월2일(해 넘김)
+     *  - 1/4~1/6, 1/4-6, 1.4~1.6, 2027.1.4~2027.1.6, 2027-01-04~2027-01-06
+     *  - 4~6일, 4일~6일, 4일부터 6일까지 (이번 달, 이미 지났으면 다음 달)
+     *  - 월~수, 월요일부터 수요일까지, 이번주 월~수, 다음주 화-목
+     */
+    private fun takeDateRange(w: Work, today: LocalDate): Pair<LocalDate, LocalDate>? {
+        fun ok(s: LocalDate, e: LocalDate) = !e.isBefore(s) && e != s && java.time.temporal.ChronoUnit.DAYS.between(s, e) < MAX_SPAN
+
+        fun ymd(y: Int, m: Int, d: Int): LocalDate? =
+            if (m in 1..12 && d in 1..31) monthDay(y, m, d) else null
+
+        // 연-월-일 (ISO)
+        val iso = Regex("(?<![\\d.])(\\d{4})-(\\d{1,2})-(\\d{1,2})\\s*(?:~|〜|∼|부터|에서)\\s*(?:(\\d{4})-)?(?:(\\d{1,2})-)?(\\d{1,2})(?![\\d:])$RANGE_END")
+        // [연] 월 일 ~ [[연] 월] 일
+        val md = Regex(
+            "(?<![\\d.:/])(?:(\\d{4})\\s*[.년/]\\s*)?(\\d{1,2})\\s*(?:월|[./])\\s*(\\d{1,2})\\s*(?:일)?" + RANGE_SEP +
+                "(?:(\\d{4})\\s*[.년/]\\s*)?(?:(\\d{1,2})\\s*(?:월|[./])\\s*)?(\\d{1,2})(?:\\s*일)?+(?![\\d:.시분%배간])(?!\\s*(?:간|동안|박))$RANGE_END"
+        )
+        for (re in listOf(iso, md)) {
+            val m = re.find(w.text) ?: continue
+            val g = m.groupValues
+            val y1 = g[1].toIntOrNull()
+            val m1 = g[2].toInt(); val d1 = g[3].toInt()
+            val m2 = g[5].toIntOrNull() ?: m1; val d2 = g[6].toInt()
+            var s = ymd(y1 ?: today.year, m1, d1) ?: continue
+            var e = ymd(g[4].toIntOrNull() ?: s.year, m2, d2) ?: continue
+            if (e.isBefore(s) && g[4].isEmpty()) {
+                // 12월30일~1월2일 -> 해 넘김, 1월30일~2일 -> 달 넘김
+                e = if (g[5].isEmpty()) e.plusMonths(1).let { monthDay(it.year, it.monthValue, d2) } else e.plusYears(1)
+            }
+            if (y1 == null && e.isBefore(today)) { s = s.plusYears(1); e = e.plusYears(1) }
+            if (!ok(s, e)) continue
+            w.take(re); return s to e
+        }
+
+        // 일 ~ 일 (이번 달)
+        val dd = Regex("(?<![\\d.:/월])(\\d{1,2})\\s*(?:일)?$RANGE_SEP(\\d{1,2})\\s*일(?![\\d간])(?!\\s*동안)$RANGE_END")
+        dd.find(w.text)?.let { m ->
+            val d1 = m.groupValues[1].toInt(); val d2 = m.groupValues[2].toInt()
+            if (d1 in 1..31 && d2 in 1..31) {
+                var base = today.withDayOfMonth(1)
+                fun build(b: LocalDate): Pair<LocalDate, LocalDate> {
+                    val s = monthDay(b.year, b.monthValue, d1)
+                    val e = if (d2 >= d1) monthDay(b.year, b.monthValue, d2)
+                    else b.plusMonths(1).let { monthDay(it.year, it.monthValue, d2) }
+                    return s to e
+                }
+                var r = build(base)
+                if (r.second.isBefore(today)) { base = base.plusMonths(1); r = build(base) }
+                if (ok(r.first, r.second)) { w.take(dd); return r }
+            }
+        }
+
+        // 요일 ~ 요일
+        val dayC = "[$DAY_CHARS]"
+        val wd = Regex(
+            "(?:(이번|다음|다다음)\\s*주\\s*)?(?<![가-힣&&[^주]])($dayC)(?:요일|욜)?$RANGE_SEP($dayC)(?:요일|욜)?(?=$|\\s|[,.!]|까지|에|동안|사이)$RANGE_END"
+        )
+        wd.find(w.text)?.let { m ->
+            val sd = dayOf(m.groupValues[2][0]); val ed = dayOf(m.groupValues[3][0])
+            if (sd != ed) {
+                val s = when (val p = m.groupValues[1]) {
+                    "" -> today.with(TemporalAdjusters.nextOrSame(sd))
+                    else -> {
+                        val weeks = when (p) { "다음" -> 1L; "다다음" -> 2L; else -> 0L }
+                        today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).plusWeeks(weeks).plusDays(sd.value - 1L)
+                    }
+                }
+                val e = s.with(TemporalAdjusters.nextOrSame(ed))
+                w.take(wd); return s to e
+            }
+        }
+        return null
     }
 
     private fun takeDate(w: Work, today: LocalDate, onDeadline: () -> Unit): LocalDate? {
@@ -328,7 +426,7 @@ object KoreanParser {
                 return if (c.isBefore(today)) monthDay(today.year + 1, mo, d) else c
             }
         }
-        w.take(Regex("(?<!\\d)(\\d{1,2})\\s*일(?![\\d간])$SUFFIX"))?.let {
+        w.take(Regex("(?<!\\d)(?<!박)(?<!박 )(\\d{1,2})\\s*일(?![\\d간])(?!\\s*동안)$SUFFIX"))?.let {
             hit(it)
             val d = it.groupValues[1].toInt()
             if (d in 1..31) {

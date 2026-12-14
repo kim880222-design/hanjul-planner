@@ -39,7 +39,7 @@ object QrMerge {
         for (e in p.events) {
             val byId = e.id?.let { id -> cur.values.firstOrNull { it.type == ItemType.EVENT && it.extId == id } }
             if (byId != null) {
-                val n = byId.copy(title = e.title, date = e.date, time = e.time, endTime = e.endTime, location = e.location,
+                val n = byId.copy(title = e.title, date = e.date, endDate = e.endDate, time = e.time, endTime = e.endTime, location = e.location,
                     remindBefore = if (byId.time == null && e.time != null && byId.remindBefore == 0) 30 else byId.remindBefore)
                 if (n != byId) { upd(byId, n); changed++ } else skipped++
                 continue
@@ -51,7 +51,7 @@ object QrMerge {
                 if (n != same) upd(same, n)
                 skipped++; continue
             }
-            inserts += Item(type = ItemType.EVENT, title = e.title, location = e.location, date = e.date, time = e.time,
+            inserts += Item(type = ItemType.EVENT, title = e.title, location = e.location, date = e.date, endDate = e.endDate, time = e.time,
                 endTime = e.endTime, remindBefore = if (e.time != null) 30 else 0, extId = e.id)
             added++
         }

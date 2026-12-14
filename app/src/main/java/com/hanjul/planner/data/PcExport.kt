@@ -50,13 +50,15 @@ object PcExport {
                 val d = it.date ?: continue
                 val dates = if (it.repeat == Repeat.NONE) listOf(d)
                 else Recurrence.occurrencesBetween(d, it.repeat, it.repeatDays, from, to)
+                val span = Agenda.spanDays(it)
                 for (day in dates) {
                     val id = if (it.repeat == Repeat.NONE) it.extId ?: "hj-${it.id}" else "hj-${it.id}-${day.format(DAY)}"
                     events += obj(
                         "id" to str(id),
                         "title" to str(it.title),
                         "start" to dt(day, it.time),
-                        "end" to (if (it.endTime != null) dt(day, it.endTime) else "null"),
+                        // 여러 날 일정은 끝을 마지막 날로
+                        "end" to (if (it.endTime != null || span > 0) dt(day.plusDays(span), it.endTime) else "null"),
                         "location" to str(it.location),
                         "done" to (it.repeat == Repeat.NONE && it.done).toString(),
                         "memo" to str(memo(it)),

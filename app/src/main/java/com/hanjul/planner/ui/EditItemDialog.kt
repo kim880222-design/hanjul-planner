@@ -58,12 +58,14 @@ fun EditItemDialog(
     var location by remember { mutableStateOf(item.location) }
     var type by remember { mutableStateOf(item.type) }
     var date by remember { mutableStateOf(item.date) }
+    var endDate by remember { mutableStateOf(item.endDate) }
     var time by remember { mutableStateOf(item.time) }
     var endTime by remember { mutableStateOf(item.endTime) }
     var repeat by remember { mutableStateOf(item.repeat) }
     var repeatDays by remember { mutableStateOf(item.repeatDays) }
     var remind by remember { mutableStateOf(item.remindBefore) }
     var pickDate by remember { mutableStateOf(false) }
+    var pickEndDate by remember { mutableStateOf(false) }
     var pickTime by remember { mutableStateOf<Int?>(null) } // 0 = 시작, 1 = 끝
     var confirmDelete by remember { mutableStateOf(false) }
 
@@ -85,7 +87,17 @@ fun EditItemDialog(
                     OutlinedButton(onClick = { pickDate = true }) {
                         Text(date?.let { KoreanDate.date(it, today) } ?: "날짜 정하기")
                     }
-                    if (date != null) TextButton(onClick = { date = null; repeat = Repeat.NONE }) { Text("지우기") }
+                    if (date != null) TextButton(onClick = { date = null; endDate = null; repeat = Repeat.NONE }) { Text("지우기") }
+                }
+                if (type == ItemType.EVENT && date != null) {
+                    // 여러 날 일정: 마지막 날
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("~")
+                        OutlinedButton(onClick = { pickEndDate = true }) {
+                            Text(endDate?.let { KoreanDate.date(it, today) } ?: "끝나는 날 (여러 날 일정)")
+                        }
+                        if (endDate != null) TextButton(onClick = { endDate = null }) { Text("하루만") }
+                    }
                 }
 
                 Text("시간", style = MaterialTheme.typography.labelLarge)
@@ -151,6 +163,7 @@ fun EditItemDialog(
                 onSave(
                     item.copy(
                         title = title.ifBlank { item.title }, note = note, type = type, date = date,
+                        endDate = endDate?.takeIf { e -> type == ItemType.EVENT && date?.let { e.isAfter(it) } == true },
                         location = if (type == ItemType.EVENT) location.trim() else "",
                         time = time, endTime = if (time == null) null else endTime,
                         repeat = if (date == null) Repeat.NONE else repeat,
@@ -183,6 +196,25 @@ fun EditItemDialog(
                 }) { Text("확인") }
             },
             dismissButton = { TextButton(onClick = { pickDate = false }) { Text("취소") } },
+        ) { DatePicker(state = state) }
+    }
+
+    if (pickEndDate) {
+        val state = rememberDatePickerState(
+            initialSelectedDateMillis = (endDate ?: date?.plusDays(1) ?: today).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli(),
+        )
+        DatePickerDialog(
+            onDismissRequest = { pickEndDate = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.selectedDateMillis?.let {
+                        val e = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
+                        endDate = if (date?.let { e.isAfter(it) } == true) e else null
+                    }
+                    pickEndDate = false
+                }) { Text("확인") }
+            },
+            dismissButton = { TextButton(onClick = { pickEndDate = false }) { Text("취소") } },
         ) { DatePicker(state = state) }
     }
 

@@ -53,7 +53,7 @@ interface PlannerDao {
     }
 }
 
-@Database(entities = [Item::class, Step::class], version = 2, exportSchema = false)
+@Database(entities = [Item::class, Step::class], version = 3, exportSchema = false)
 @TypeConverters(Converters::class)
 abstract class PlannerDatabase : RoomDatabase() {
     abstract fun dao(): PlannerDao
@@ -64,7 +64,7 @@ abstract class PlannerDatabase : RoomDatabase() {
         fun get(context: Context): PlannerDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext, PlannerDatabase::class.java, "planner.db",
-            ).addMigrations(MIGRATION_1_2).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
         }
 
         /** 2: QR로 가져온 항목의 대시보드 고유 번호(extId), 일정 장소(location) 칸 추가 */
@@ -75,6 +75,13 @@ abstract class PlannerDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE items ADD COLUMN location TEXT NOT NULL DEFAULT ''")
                 // 예전 QR 가져오기는 장소를 메모에 "장소: ..."로 넣었음 → 장소 칸으로 옮김
                 db.execSQL("UPDATE items SET location = substr(note, 5), note = '' WHERE type = 'EVENT' AND note LIKE '장소: %' AND instr(note, char(10)) = 0")
+            }
+        }
+
+        /** 3: 여러 날 일정의 마지막 날(endDate) 칸 추가. 기존 일정은 하루짜리 그대로 */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE items ADD COLUMN endDate INTEGER")
             }
         }
     }

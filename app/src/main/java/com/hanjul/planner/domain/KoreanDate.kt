@@ -31,6 +31,21 @@ object KoreanDate {
         return "$base(${dayShort(d.dayOfWeek)})$rel"
     }
 
+    /** 여러 날 일정 기간: "1월 4일(월) ~ 6일(수)", 달이 다르면 "12월 30일(수) ~ 1월 2일(토)" */
+    fun range(s: LocalDate, e: LocalDate, today: LocalDate = LocalDate.now()): String {
+        val head = if (s.year == today.year) "${s.monthValue}월 ${s.dayOfMonth}일" else "${s.year}년 ${s.monthValue}월 ${s.dayOfMonth}일"
+        val tail = when {
+            s.year != e.year -> "${e.year}년 ${e.monthValue}월 ${e.dayOfMonth}일"
+            s.monthValue != e.monthValue -> "${e.monthValue}월 ${e.dayOfMonth}일"
+            else -> "${e.dayOfMonth}일"
+        }
+        return "$head(${dayShort(s.dayOfWeek)}) ~ $tail(${dayShort(e.dayOfWeek)})"
+    }
+
+    /** 짧은 기간: "1/4~1/6" */
+    fun rangeShort(s: LocalDate, e: LocalDate): String =
+        "${s.monthValue}/${s.dayOfMonth}~${e.monthValue}/${e.dayOfMonth}"
+
     fun time(t: LocalTime): String {
         val h = t.hour
         val ampm = if (h < 12) "오전" else "오후"
