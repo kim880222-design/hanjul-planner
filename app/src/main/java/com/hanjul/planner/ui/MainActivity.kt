@@ -132,11 +132,13 @@ fun PlannerApp(vm: MainViewModel) {
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             Column(Modifier.imePadding()) {
-                QuickAddBar(today) { parsed, type ->
-                    vm.add(parsed, type)
+                QuickAddBar(today) { list ->
+                    vm.addAll(list)
                     scope.launch {
                         snackbar.currentSnackbarData?.dismiss()
-                        snackbar.showSnackbar("OK > ${type.label} 저장됨: ${parsed.title}")
+                        val msg = list.singleOrNull()?.let { (p, t) -> "OK > ${t.label} 저장됨: ${p.title}" }
+                            ?: "OK > ${list.size}건 저장됨"
+                        snackbar.showSnackbar(msg)
                     }
                 }
                 FunctionKeyBar(tab, openProjectId == null && statFilter == null) { tab = it; openProjectId = null; statFilter = null }

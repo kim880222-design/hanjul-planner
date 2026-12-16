@@ -10,10 +10,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
@@ -120,17 +123,22 @@ fun TextProgress(done: Int, total: Int, color: Color = ProjectColor, cells: Int 
     }
 }
 
-/** 화면 아래 빠른 입력창: C:\> 프롬프트 */
+/**
+ * 화면 아래 빠른 입력창: C:\> 프롬프트.
+ * 여러 줄을 붙여넣거나 "12/16 18:30, 12/19 16:30 병원 치료"처럼 쉼표로 나누면 한 번에 여러 건 저장.
+ */
 @Composable
-fun QuickAddBar(today: LocalDate, onAdd: (ParsedInput, ItemType) -> Unit) {
+fun QuickAddBar(today: LocalDate, onAdd: (List<Pair<ParsedInput, ItemType>>) -> Unit) {
     var text by remember { mutableStateOf("") }
     var chosen by remember { mutableStateOf<ItemType?>(null) }
-    val parsed = remember(text, today) { KoreanParser.parse(text, today) }
+    val parsedList = remember(text, today) { KoreanParser.parseMany(text, today) }
+    val multi = parsedList.size > 1
+    val parsed = parsedList.firstOrNull() ?: ParsedInput(ItemType.TASK, "")
     val type = chosen ?: parsed.type
 
     fun submit() {
-        if (text.isBlank()) return
-        onAdd(parsed, type)
+        if (text.isBlank() || parsedList.isEmpty()) return
+        onAdd(parsedList.map { it to (chosen ?: it.type) })
         text = ""
         chosen = null
     }
@@ -141,16 +149,47 @@ fun QuickAddBar(today: LocalDate, onAdd: (ParsedInput, ItemType) -> Unit) {
             if (text.isNotBlank()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("종류:", color = Pal.Gray5, style = MaterialTheme.typography.labelMedium)
+                    if (multi && chosen == null) {
+                        Text("각자", color = Pal.Cyan, style = MaterialTheme.typography.labelMedium)
+                    }
                     ItemType.values().forEach { t ->
-                        TermToggle(t.label, type == t, typeColor(t)) { chosen = t }
+                        TermToggle(t.label, if (multi) chosen == t else type == t, typeColor(t)) {
+                            chosen = if (multi && chosen == t) null else t
+                        }
                     }
                 }
-                Text(
-                    "» " + previewText(parsed, type, today),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Pal.Cyan,
-                    modifier = Modifier.padding(top = 6.dp, bottom = 4.dp),
-                )
+                if (multi) {
+                    Text(
+                        "» ${parsedList.size}건을 한 번에 저장합니다",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Pal.Amber,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                    Column(
+                        Modifier
+                            .heightIn(max = 150.dp)
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = 4.dp),
+                    ) {
+                        parsedList.forEachIndexed { i, p ->
+                            Text(
+                                "${(i + 1).toString().padStart(2)}. " + previewText(p, chosen ?: p.type, today),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Pal.Cyan,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        "» " + previewText(parsed, type, today),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Pal.Cyan,
+                        modifier = Modifier.padding(top = 6.dp, bottom = 4.dp),
+                    )
+                }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("C:\\>", color = Pal.Amber, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge)
@@ -165,7 +204,9 @@ fun QuickAddBar(today: LocalDate, onAdd: (ParsedInput, ItemType) -> Unit) {
                     BasicTextField(
                         value = text,
                         onValueChange = { text = it; if (it.isBlank()) chosen = null },
-                        singleLine = true,
+                        // 여러 줄 붙여넣기를 받으려고 줄바꿈 허용. 키보드 엔터는 그대로 저장(Done).
+                        singleLine = false,
+                        maxLines = 4,
                         textStyle = MaterialTheme.typography.bodyLarge.copy(color = Pal.AmberLight),
                         cursorBrush = SolidColor(Pal.Amber),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -174,7 +215,7 @@ fun QuickAddBar(today: LocalDate, onAdd: (ParsedInput, ItemType) -> Unit) {
                     )
                 }
                 Text(
-                    "ENTER",
+                    if (multi) "ENTER ${parsedList.size}" else "ENTER",
                     color = if (text.isNotBlank()) Pal.Black else Pal.Gray4,
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.labelMedium,
