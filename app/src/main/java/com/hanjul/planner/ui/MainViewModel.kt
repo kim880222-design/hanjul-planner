@@ -38,6 +38,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         onAdded(repo.add(p, type))
     }
 
+    /** 여러 건을 차례로 저장 (입력 순서 그대로) */
+    fun addAll(list: List<Pair<ParsedInput, ItemType>>) = viewModelScope.launch {
+        list.forEach { (p, t) -> repo.add(p, t) }
+    }
+
     fun importQr(p: QrImport.Payload, onDone: (Repository.ImportResult) -> Unit) = viewModelScope.launch { onDone(repo.importQr(p)) }
 
     fun update(item: Item) = viewModelScope.launch { repo.update(item) }

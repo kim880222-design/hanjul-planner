@@ -56,16 +56,71 @@ object KoreanParser {
         }
     }
 
-    fun parse(input: String, today: LocalDate = LocalDate.now()): ParsedInput {
+    fun parse(input: String, today: LocalDate = LocalDate.now()): ParsedInput = parseDetail(input, today).parsed
+
+    /** parse 결과 + 여러 일정 나누기에 필요한 정보 */
+    private class Detail(
+        val parsed: ParsedInput,
+        /** 날짜·시간 말고 남은 제목 글자가 있었나 */
+        val hasTitle: Boolean,
+        /** 글에 날짜(또는 반복)가 직접 적혀 있었나 (시간만 써서 오늘/내일로 채운 건 아님) */
+        val hasDate: Boolean,
+    )
+
+    /**
+     * 여러 일정을 한 번에: 한 줄에 하나씩(줄바꿈) 또는 쉼표로 나눈다.
+     *  - "12/16 18:30 병원 치료\n12/19 16:30 병원 치료" -> 2건
+     *  - "12/16 18:30, 12/19 16:30 병원 치료" -> 2건 (제목 없는 조각은 제목을 함께 씀)
+     *  - 쉼표는 프로젝트 문법(콜론)이 없고, 나눈 조각마다 날짜가 있을 때만 나눈다.
+     *    "내일 3시 회의, 강남역" 이나 "매주 월요일, 수요일 운동" 은 그대로 한 건.
+     *  - 제목 없는 줄("12/21 18:30")은 같은 줄 뒤쪽 제목, 없으면 바로 앞 일정의 제목을 쓴다.
+     * 빈 글이면 빈 목록, 한 건이면 parse 와 같은 결과 하나.
+     */
+    fun parseMany(input: String, today: LocalDate = LocalDate.now()): List<ParsedInput> {
+        val lines = input.split(Regex("\\r?\\n|\\r")).map { it.trim() }.filter { it.isNotEmpty() }
+        if (lines.isEmpty()) return emptyList()
+        if (lines.size == 1 && splitByComma(lines[0], today) == null) return listOf(parse(lines[0], today))
+
+        // (줄 번호, 조각 글, 분석)
+        class Seg(val line: Int, val text: String, val d: Detail)
+        val segs = ArrayList<Seg>()
+        lines.forEachIndexed { i, line ->
+            val pieces = splitByComma(line, today) ?: listOf(line)
+            pieces.forEach { segs += Seg(i, it, parseDetail(it, today)) }
+        }
+        return segs.mapIndexed { i, s ->
+            if (s.d.hasTitle) return@mapIndexed s.d.parsed
+            val donor = segs.drop(i + 1).firstOrNull { it.line == s.line && it.d.hasTitle }
+                ?: segs.take(i).lastOrNull { it.d.hasTitle }
+                ?: segs.drop(i + 1).firstOrNull { it.d.hasTitle }
+            if (donor == null) s.d.parsed else parse(s.text + " " + donor.d.parsed.title, today)
+        }
+    }
+
+    /** 쉼표로 여러 일정이면 조각들, 아니면 null */
+    private fun splitByComma(line: String, today: LocalDate): List<String>? {
+        if (projectColon.find(line) != null) return null
+        val pieces = line.split(Regex("[,，、]")).map { it.trim() }.filter { it.isNotEmpty() }
+        if (pieces.size < 2) return null
+        if (parse(line, today).repeat != Repeat.NONE) return null
+        val ds = pieces.map { parseDetail(it, today) }
+        if (ds.any { !it.hasDate || it.parsed.repeat != Repeat.NONE }) return null
+        return pieces
+    }
+
+    /** "제목: 단계1, 단계2" 의 콜론 (숫자 사이 콜론 3:30 은 제외) */
+    private val projectColon = Regex("(?<!\\d)[:：]|[:：](?!\\d)")
+
+    private fun parseDetail(input: String, today: LocalDate): Detail {
         val original = input.trim()
-        if (original.isEmpty()) return ParsedInput(ItemType.TASK, "")
+        if (original.isEmpty()) return Detail(ParsedInput(ItemType.TASK, ""), hasTitle = false, hasDate = false)
 
         var head = original
         var steps = emptyList<String>()
         var forceProject = false
 
         // 1) 프로젝트: "제목: 단계1, 단계2" (숫자 사이 콜론 3:30 은 제외)
-        val colon = Regex("(?<!\\d)[:：]|[:：](?!\\d)").find(original)
+        val colon = projectColon.find(original)
         if (colon != null) {
             val tail = original.substring(colon.range.last + 1)
             val parts = tail.split(Regex("[,，、;]|(?<!\\d)/|/(?!\\d)|\\s+그리고\\s+|→|>"))
@@ -183,6 +238,7 @@ object KoreanParser {
             .filter { it.isNotBlank() && it !in fillerWords }
             .joinToString(" ")
             .trim(' ', ',', '.', '-', '~', '!')
+        val hasTitle = title.isNotEmpty()
         if (title.isEmpty()) title = if (head.isNotBlank()) head.trim() else original
 
         val type = when {
@@ -203,12 +259,13 @@ object KoreanParser {
         val stepDates = stepParsed.map { it.second }
         if (type == ItemType.PROJECT && date == null) date = stepDates.filterNotNull().maxOrNull()
 
+        val hasDate = date != null
         // 날짜 없이 시간만 쓰면: 이미 지난 시간이면 내일, 아니면 오늘
         if (date == null && time != null) {
             date = if (time!!.isBefore(LocalTime.now()) && today == LocalDate.now()) today.plusDays(1) else today
         }
 
-        return ParsedInput(
+        return Detail(ParsedInput(
             type = type,
             title = title,
             date = date,
@@ -220,7 +277,7 @@ object KoreanParser {
             steps = steps,
             stepDates = stepDates,
             isDeadline = deadline && endDate == null,
-        )
+        ), hasTitle = hasTitle, hasDate = hasDate)
     }
 
     private fun weekdayChars(s: String): List<DayOfWeek> {
